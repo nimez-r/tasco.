@@ -103,7 +103,7 @@ jobs:
           name: tasco-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
 
-     build-ios:
+  build-ios:
     name: Build iOS IPA (Unsigned)
     runs-on: macos-latest
     steps:
@@ -140,4 +140,8 @@ jobs:
           cd ios-output
           zip -r ../tasco-unsigned.ipa Payload
 
-      - name:
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tasco-ios-ipa
+          path: tasco-unsigned.ipa
