@@ -359,10 +359,10 @@ export default function App() {
     }`;
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#FAFAFA] bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.13),transparent_58%)] dark:bg-[#050507] dark:bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.06),transparent_55%)] text-[#0A0A0A] dark:text-[#F5F5F7] transition-colors duration-150">
-      {/* Minimalist App Top Bar (56px) */}
-      <header className="sticky top-0 z-40 h-14 bg-white/95 dark:bg-[#0D0E12]/90 backdrop-blur-xl border-b border-neutral-200 dark:border-white/[0.08] shadow-[0_1px_24px_rgba(163,230,0,0.10)] dark:shadow-[0_1px_24px_rgba(163,230,0,0.04)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-full flex items-center justify-between gap-3">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip flex flex-col bg-[#FAFAFA] bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.13),transparent_58%)] dark:bg-[#050507] dark:bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.06),transparent_55%)] text-[#0A0A0A] dark:text-[#F5F5F7] transition-colors duration-150">
+      {/* Minimalist App Top Bar (Safe-area aware for iPhone notch/status bar + 56px row) */}
+      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-white/95 dark:bg-[#0D0E12]/90 backdrop-blur-xl border-b border-neutral-200 dark:border-white/[0.08] shadow-[0_1px_24px_rgba(163,230,0,0.10)] dark:shadow-[0_1px_24px_rgba(163,230,0,0.04)]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Three Lines (☰) + App Brand */}
           <div className="flex items-center gap-1.5 min-w-0">
             <button
@@ -467,7 +467,7 @@ export default function App() {
 
             {/* Three Dots Popover Menu */}
             {dotsMenuOpen && (
-              <div className="absolute right-0 top-12 w-60 bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-3xl shadow-xl p-2 z-50">
+              <div className="absolute right-0 top-12 w-60 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-3xl shadow-xl p-2 z-50">
                 <div className="px-3 py-2.5 mb-1 rounded-2xl bg-neutral-50 dark:bg-[#18181D]">
                   <p className="text-xs font-bold text-[#0A0A0A] dark:text-[#F5F5F7] truncate">
                     {currentUser.name}
@@ -565,8 +565,8 @@ export default function App() {
 
       {/* Left-to-Right Slide-Out Navigation Drawer */}
       <div
-        className={`fixed inset-0 z-50 transition-opacity duration-200 ${
-          drawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        className={`fixed inset-0 z-50 overflow-hidden transition-opacity duration-200 ${
+          drawerOpen ? 'opacity-100 pointer-events-auto visible' : 'opacity-0 pointer-events-none invisible'
         }`}
         aria-hidden={!drawerOpen}
       >
@@ -579,11 +579,11 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label="App navigation drawer"
-          className={`relative h-full w-76 max-w-[84vw] bg-white dark:bg-[#111114] border-r border-neutral-200 dark:border-white/[0.08] flex flex-col justify-between p-4 transform transition-transform duration-200 ease-out ${
+          className={`relative h-full w-76 max-w-[84vw] bg-white dark:bg-[#111114] border-r border-neutral-200 dark:border-white/[0.08] flex flex-col justify-between pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-4 transform transition-transform duration-200 ease-out ${
             drawerOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          <div className="space-y-4 overflow-y-auto no-scrollbar">
+          <div className="space-y-4 overflow-y-auto ios-scroll no-scrollbar">
             {/* Drawer Header */}
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-neutral-100 dark:border-white/[0.06]">
               <TascoLogo size="md" />
@@ -871,13 +871,13 @@ export default function App() {
 
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="fixed top-16 right-4 z-50 bg-[#0A0A0A] dark:bg-[#18181D] text-white dark:text-[#F5F5F7] text-xs font-medium px-4 py-2.5 rounded-2xl border border-neutral-800 dark:border-white/[0.1] shadow-lg">
+        <div className="fixed top-[calc(4rem+env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] max-w-[calc(100vw-2rem)] z-50 bg-[#0A0A0A] dark:bg-[#18181D] text-white dark:text-[#F5F5F7] text-xs font-medium px-4 py-2.5 rounded-2xl border border-neutral-800 dark:border-white/[0.1] shadow-lg">
           {toastMessage}
         </div>
       )}
 
       {/* Main App Viewport */}
-      <main className="flex-1 pb-20 lg:pb-8">
+      <main className="flex-1 w-full min-w-0 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-8">
         {view === 'home' && (
           <HomeView
             categories={categories}
@@ -994,11 +994,12 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile & Tablet Bottom Thumb Bar (56px) */}
+      {/* Mobile & Tablet Bottom Thumb Bar (Safe-area aware above iPhone Home Bar) */}
       <nav
         aria-label="Bottom tabs"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 dark:bg-[#0D0E12]/90 backdrop-blur-xl border-t border-neutral-200 dark:border-white/[0.08] shadow-[0_-4px_24px_rgba(163,230,0,0.10)] dark:shadow-[0_-4px_24px_rgba(163,230,0,0.04)] px-2 grid grid-cols-4 items-center"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-white/95 dark:bg-[#0D0E12]/90 backdrop-blur-xl border-t border-neutral-200 dark:border-white/[0.08] shadow-[0_-4px_24px_rgba(163,230,0,0.10)] dark:shadow-[0_-4px_24px_rgba(163,230,0,0.04)]"
       >
+        <div className="h-14 px-2 grid grid-cols-4 items-center">
         <button
           type="button"
           onClick={() => navigateTo('home')}
@@ -1078,6 +1079,7 @@ export default function App() {
           <MessageSquare className="w-[18px] h-[18px]" />
           <span>{currentUser ? 'Messages' : 'Sign In'}</span>
         </button>
+        </div>
       </nav>
 
       <AuthModal

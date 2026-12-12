@@ -151,7 +151,7 @@ export function ExploreView({
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4 overflow-x-clip">
       {/* Compact Native Search & Controls */}
       <form onSubmit={handleSearchSubmit} className="space-y-2.5">
         <div className="flex items-center gap-2">
@@ -206,7 +206,7 @@ export function ExploreView({
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 min-w-0">
           <select
             value={district}
             onChange={(e) => {
@@ -214,7 +214,7 @@ export function ExploreView({
               setCity('');
             }}
             aria-label="Filter by district"
-            className="h-9 px-3 text-xs font-medium bg-white dark:bg-[#111114] dark:[&>option]:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] border border-neutral-200 dark:border-white/[0.1] rounded-xl focus:outline-none focus:border-[#0A0A0A] dark:focus:border-[#A3E600]"
+            className="h-9 min-w-0 max-w-[48%] sm:max-w-none truncate px-2.5 sm:px-3 text-xs font-medium bg-white dark:bg-[#111114] dark:[&>option]:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] border border-neutral-200 dark:border-white/[0.1] rounded-xl focus:outline-none focus:border-[#0A0A0A] dark:focus:border-[#A3E600]"
           >
             <option value="">All Sri Lanka</option>
             {SRI_LANKA_DISTRICTS.map((d) => (
@@ -224,7 +224,7 @@ export function ExploreView({
             ))}
           </select>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs min-w-0 shrink-0">
             <span className="text-neutral-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">
               {providers.length} pros
             </span>
@@ -232,7 +232,7 @@ export function ExploreView({
               value={sort}
               onChange={(e) => setSort(e.target.value)}
               aria-label="Sort results"
-              className="h-9 px-2.5 border border-neutral-200 dark:border-white/[0.1] rounded-xl bg-white dark:bg-[#111114] dark:[&>option]:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] font-medium"
+              className="h-9 max-w-[132px] sm:max-w-none px-2 sm:px-2.5 border border-neutral-200 dark:border-white/[0.1] rounded-xl bg-white dark:bg-[#111114] dark:[&>option]:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] font-medium"
             >
               <option value="recommended">Recommended</option>
               <option value="nearest">Nearest</option>
@@ -452,8 +452,8 @@ export function ExploreView({
 
       {/* Side-by-side comparison bar */}
       {compareList.length > 0 && (
-        <div className="fixed bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-40 bg-[#0A0A0A] dark:bg-[#18181D] text-white px-5 py-3 rounded-2xl border border-neutral-800 dark:border-white/[0.12] flex items-center gap-4 shadow-xl max-w-[95vw]">
-          <span className="text-xs font-medium whitespace-nowrap">
+        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:bottom-4 left-1/2 -translate-x-1/2 z-40 bg-[#0A0A0A] dark:bg-[#18181D] text-white px-4 py-2.5 rounded-2xl border border-neutral-800 dark:border-white/[0.12] flex items-center gap-3 shadow-xl w-max max-w-[calc(100vw-2rem)]">
+          <span className="text-xs font-medium truncate min-w-0">
             Compare ({compareList.length}/3):{' '}
             <span className="text-[#A3E600]">
               {compareList.map((p) => p.businessName || p.displayName).join(' vs ')}
@@ -470,7 +470,7 @@ export function ExploreView({
             type="button"
             onClick={() => setCompareList([])}
             aria-label="Clear comparison"
-            className="p-1 text-neutral-400 hover:text-white"
+            className="p-1 text-neutral-400 hover:text-white shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -479,11 +479,11 @@ export function ExploreView({
 
       {showCompareModal && compareList.length > 0 && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] overflow-y-auto ios-scroll"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-4xl overflow-hidden">
+          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-4xl my-auto overflow-hidden">
             <div className="px-6 py-4 border-b border-neutral-200 dark:border-white/[0.08] flex items-center justify-between">
               <h2 className="font-display font-bold text-base text-[#0A0A0A] dark:text-[#F5F5F7]">
                 Side-by-side provider comparison

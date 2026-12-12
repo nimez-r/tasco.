@@ -221,7 +221,7 @@ export function WelcomeAuthScreen({
     'w-full px-3.5 py-2.5 text-[13.5px] rounded-xl bg-neutral-50 dark:bg-[#18181D] dark:[&>option]:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] border border-neutral-200 dark:border-white/[0.08] placeholder:text-neutral-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-[#0A0A0A] dark:focus:border-[#A3E600] transition-colors';
 
   return (
-    <div className="fixed inset-0 overflow-y-auto overflow-x-hidden overscroll-none flex flex-col items-center bg-[#FAFAFA] bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.15),transparent_58%)] dark:bg-[#050507] dark:bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.06),transparent_55%)] text-[#0A0A0A] dark:text-[#F5F5F7] px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] transition-colors duration-150">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip flex flex-col items-center bg-[#FAFAFA] bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.15),transparent_58%)] dark:bg-[#050507] dark:bg-[radial-gradient(ellipse_at_top,rgba(163,230,0,0.06),transparent_55%)] text-[#0A0A0A] dark:text-[#F5F5F7] px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] transition-colors duration-150">
       <div className="my-auto w-full max-w-[348px] sm:max-w-[392px] mx-auto flex flex-col gap-2.5">
         {/* Compact Header Paired Tightly With Sign-In Panel */}
         <header className="flex items-center justify-between px-1 shrink-0">
@@ -522,7 +522,7 @@ export function WelcomeAuthScreen({
           aria-modal="true"
           aria-label="Administrator sign in"
         >
-          <div className="bg-white dark:bg-[#111114] border-t sm:border border-neutral-200 dark:border-white/[0.08] rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-6 space-y-4">
+          <div className="bg-white dark:bg-[#111114] border-t sm:border border-neutral-200 dark:border-white/[0.08] rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#0A0A0A] dark:text-[#A3E600]" />

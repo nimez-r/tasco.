@@ -417,11 +417,11 @@ export function ProviderProfileView({
 
       {showReportModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] overflow-y-auto ios-scroll"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-md p-6">
+          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-md my-auto p-6">
             <h3 className="font-display font-bold text-base text-[#0A0A0A] dark:text-[#F5F5F7]">Report listing or issue</h3>
             <p className="text-xs text-neutral-500 dark:text-zinc-400 mt-1">
               Reports are reviewed privately by tasco. trust and safety administrators.

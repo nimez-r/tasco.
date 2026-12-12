@@ -826,8 +826,8 @@ export function ProviderDashboard({
 
       {/* Quotation Modal */}
       {quoteModalReq && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-md p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] overflow-y-auto ios-scroll" role="dialog" aria-modal="true">
+          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-md my-auto p-6">
             <h3 className="font-display font-bold text-base text-[#0A0A0A] dark:text-[#F5F5F7]">
               Send quotation for {quoteModalReq.title}
             </h3>
@@ -885,8 +885,8 @@ export function ProviderDashboard({
 
       {/* Propose Alternative Time Modal */}
       {altModalReq && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-md p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] overflow-y-auto ios-scroll" role="dialog" aria-modal="true">
+          <div className="bg-white dark:bg-[#111114] border border-neutral-200 dark:border-white/[0.08] rounded-2xl w-full max-w-md my-auto p-6">
             <h3 className="font-display font-bold text-base text-[#0A0A0A] dark:text-[#F5F5F7]">Suggest alternative time</h3>
             <form onSubmit={handleProposeAlternative} className="mt-4 space-y-3">
               <div>

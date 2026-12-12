@@ -8,22 +8,38 @@
 }
 
 @layer base {
-  html,
-  body {
+  html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color-scheme: light;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: contain;
-    touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  body {
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    min-height: 100dvh;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    -webkit-overflow-scrolling: touch;
   }
 
   html.dark {
     color-scheme: dark;
   }
 
-  button {
+  button,
+  a,
+  [role="button"] {
     touch-action: manipulation;
+  }
+
+  button {
     user-select: none;
   }
 
@@ -34,6 +50,20 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Prevent iOS Safari / WKWebView input auto-zoom & horizontal pan bug */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+.ios-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
 
 .no-scrollbar::-webkit-scrollbar {

@@ -80,7 +80,7 @@ export function HomeView({
         : nearbyProviders;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-8 space-y-6">
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 space-y-6 overflow-x-clip">
       {/* Preserved top spacing where the announcement strip used to sit */}
       <div className="h-8 sm:h-9" aria-hidden="true" />
 
@@ -135,7 +135,7 @@ export function HomeView({
                     value={selectedDistrict}
                     onChange={(e) => onSelectDistrict(e.target.value)}
                     aria-label="Select Sri Lanka district"
-                    className="text-xs font-semibold text-[#0A0A0A] dark:text-[#F5F5F7] bg-transparent dark:[&>option]:bg-[#18181D] focus:outline-none pr-1"
+                    className="min-w-0 max-w-[138px] sm:max-w-none truncate text-xs font-semibold text-[#0A0A0A] dark:text-[#F5F5F7] bg-transparent dark:[&>option]:bg-[#18181D] focus:outline-none pr-1"
                   >
                     <option value="">All Sri Lanka</option>
                     {SRI_LANKA_DISTRICTS.map((d) => (
@@ -224,7 +224,7 @@ export function HomeView({
       </section>
 
       {/* Horizontal Category Strip (Kept cleanly without Quick chips) */}
-      <section className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <section className="w-full max-w-full flex items-center gap-2 overflow-x-auto overscroll-x-contain no-scrollbar pb-1 [-webkit-overflow-scrolling:touch]">
         <button
           type="button"
           onClick={() => onSearch('')}

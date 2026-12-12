@@ -99,7 +99,7 @@ export function RequestServiceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] overflow-y-auto ios-scroll"
       role="dialog"
       aria-modal="true"
       aria-label="Submit service request"
@@ -124,7 +124,7 @@ export function RequestServiceModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[78dvh] overflow-y-auto ios-scroll">
           {!currentUser && (
             <div className="p-3.5 bg-neutral-50 dark:bg-[#18181D] border border-neutral-200 dark:border-white/[0.08] rounded-xl flex items-center justify-between gap-3">
               <p className="text-xs text-neutral-600 dark:text-zinc-300">
