@@ -103,7 +103,7 @@ jobs:
           name: tasco-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
 
-  build-ios:
+    build-ios:
     name: Build iOS IPA (Unsigned)
     runs-on: macos-latest
     steps:
@@ -113,7 +113,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install dependencies and build web app
         run: |
@@ -122,10 +122,9 @@ jobs:
 
       - name: Add and sync Capacitor iOS
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/ios
-          if [ ! -d "ios" ]; then
-            npx cap add ios
-          fi
+          npm install --no-save --legacy-peer-deps @capacitor/core@^9 @capacitor/cli@^9 @capacitor/ios@^9
+          rm -rf ios
+          npx cap add ios
           npx cap sync ios
           node scripts/sync-mobile-icons.mjs
 
@@ -145,4 +144,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tasco-ios-ipa
+          path: tasco-unsigned.ipa
           path: tasco-unsigned.ipa
