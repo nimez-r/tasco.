@@ -38,6 +38,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          unzip -o tasco-icons.zip
           node scripts/sync-mobile-icons.mjs
 
       - name: Build Release APK
@@ -126,6 +127,7 @@ jobs:
           rm -rf ios
           npx cap add ios
           npx cap sync ios
+          unzip -o tasco-icons.zip
           node scripts/sync-mobile-icons.mjs
 
       - name: Build unsigned iOS app and package IPA
