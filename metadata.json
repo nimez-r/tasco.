@@ -1,0 +1,6 @@
+{
+  "name": "tasco",
+  "description": "Find the right person. Get it done. Sri Lanka's customer-focused service discovery and booking platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
