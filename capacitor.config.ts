@@ -4,8 +4,7 @@
 const config = {
   appId: 'lk.tasco.app',
   appName: 'tasco.',
-  webDir: 'dist',
-  server: {
+  webDir: 'dist'
     androidScheme: 'https',
   },
   android: {
