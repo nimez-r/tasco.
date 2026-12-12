@@ -29,6 +29,7 @@ import type {
 import { calculateDistanceKm, SRI_LANKA_DISTRICTS } from '../shared/sriLankaLocations.ts';
 import { apiRequest, setAuthToken } from './lib/api.ts';
 import { useTheme } from './hooks/useTheme.ts';
+import { useAppIcon, type AppIconPreference } from './hooks/useAppIcon.ts';
 import { TascoLogo } from './components/TascoLogo.tsx';
 import { WelcomeAuthScreen } from './components/WelcomeAuthScreen.tsx';
 import { HomeView } from './components/HomeView.tsx';
@@ -54,6 +55,7 @@ type AppView =
 
 export default function App() {
   const { theme, setTheme, toggleTheme } = useTheme();
+  const { appIcon, setAppIcon } = useAppIcon(theme);
   const [view, setView] = useState<AppView>('home');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dotsMenuOpen, setDotsMenuOpen] = useState(false);
@@ -163,6 +165,17 @@ export default function App() {
     setTimeout(() => {
       setToastMessage((curr) => (curr === msg ? null : curr));
     }, 3500);
+  }
+
+  function handleSelectAppIcon(next: AppIconPreference) {
+    setAppIcon(next);
+    const label =
+      next === 'dark'
+        ? 'Black Edition'
+        : next === 'light'
+          ? 'White Edition'
+          : 'Auto (Follow Theme)';
+    showToast(`Home icon updated to ${label}`);
   }
 
   function handleAuthSuccess(user: PublicUser, providerProfile: ProviderProfile | null) {
@@ -742,7 +755,76 @@ export default function App() {
           </div>
 
           {/* Drawer Footer Controls */}
-          <div className="pt-3 border-t border-neutral-100 dark:border-white/[0.06] space-y-2.5">
+          <div className="pt-3 border-t border-neutral-100 dark:border-white/[0.06] space-y-3">
+            {/* Home Screen Icon Edition Switcher */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-neutral-500 dark:text-zinc-400">
+                  Home Icon
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectAppIcon('auto')}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded-md transition-colors ${
+                    appIcon === 'auto'
+                      ? 'bg-[#0A0A0A] dark:bg-[#A3E600] text-[#A3E600] dark:text-[#050507]'
+                      : 'text-neutral-500 dark:text-zinc-400 hover:text-[#0A0A0A] dark:hover:text-white'
+                  }`}
+                >
+                  Auto
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectAppIcon('dark')}
+                  className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-colors ${
+                    appIcon === 'dark'
+                      ? 'border-[#0A0A0A] dark:border-[#A3E600] bg-neutral-100/90 dark:bg-[#18181D] shadow-[0_2px_12px_rgba(163,230,0,0.18)]'
+                      : 'border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#14151A] hover:border-neutral-300 dark:hover:border-white/20'
+                  }`}
+                >
+                  <img
+                    src="/icon-dark.png"
+                    alt="Black Edition"
+                    className="w-7 h-7 rounded-lg object-cover border border-black/15 dark:border-white/10 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#0A0A0A] dark:text-[#F5F5F7] truncate">
+                      Black
+                    </p>
+                    <p className="text-[10px] text-neutral-500 dark:text-zinc-400 truncate">
+                      Edition
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectAppIcon('light')}
+                  className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-colors ${
+                    appIcon === 'light'
+                      ? 'border-[#0A0A0A] dark:border-[#A3E600] bg-neutral-100/90 dark:bg-[#18181D] shadow-[0_2px_12px_rgba(163,230,0,0.18)]'
+                      : 'border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#14151A] hover:border-neutral-300 dark:hover:border-white/20'
+                  }`}
+                >
+                  <img
+                    src="/icon-light.png"
+                    alt="White Edition"
+                    className="w-7 h-7 rounded-lg object-cover border border-neutral-200 dark:border-white/15 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#0A0A0A] dark:text-[#F5F5F7] truncate">
+                      White
+                    </p>
+                    <p className="text-[10px] text-neutral-500 dark:text-zinc-400 truncate">
+                      Edition
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-neutral-500 dark:text-zinc-400">
                 Appearance

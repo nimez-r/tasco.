@@ -38,16 +38,6 @@ export function useTheme() {
       // ignore storage errors
     }
 
-    const iconHref = theme === 'dark' ? '/icon-dark.png' : '/icon-light.png';
-    const fav = document.getElementById('app-favicon');
-    if (fav) {
-      fav.setAttribute('href', iconHref);
-    }
-    const apple = document.getElementById('app-apple-icon');
-    if (apple) {
-      apple.setAttribute('href', iconHref);
-    }
-
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', theme === 'dark' ? '#050507' : '#FAFAFA');

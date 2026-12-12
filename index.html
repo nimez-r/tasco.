@@ -27,6 +27,10 @@
           var isDark = saved ? saved === 'dark' : prefersDark;
           if (isDark) {
             document.documentElement.classList.add('dark');
+          }
+          var savedIcon = localStorage.getItem('tasco_app_icon');
+          var useDarkIcon = savedIcon === 'dark' || (savedIcon !== 'light' && isDark);
+          if (useDarkIcon) {
             var fav = document.getElementById('app-favicon');
             var apple = document.getElementById('app-apple-icon');
             if (fav) fav.setAttribute('href', '/icon-dark.png');
