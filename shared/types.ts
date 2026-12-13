@@ -1,5 +1,33 @@
 export type UserRole = 'customer' | 'provider' | 'admin';
 
+export interface SavedAddress {
+  id: string;
+  label: string;
+  district: string;
+  city: string;
+  addressNote: string;
+  isDefault?: boolean;
+}
+
+export interface CustomerPreferences {
+  preferredContact: 'in_app_chat' | 'phone_call' | 'whatsapp';
+  defaultTimeWindow:
+    | 'Morning (8:00 AM – 12:00 PM)'
+    | 'Afternoon (12:00 PM – 4:00 PM)'
+    | 'Evening (4:00 PM – 7:00 PM)'
+    | 'Flexible / Any time';
+  notifyQuotes: boolean;
+  notifyMessages: boolean;
+  notifyPromotions: boolean;
+}
+
+export interface PasswordSecurityEvent {
+  id: string;
+  method: 'registration' | 'otp_reset' | 'self_change' | 'admin_reset';
+  timestamp: string;
+  actorLabel: string;
+}
+
 export interface PublicUser {
   id: string;
   name: string;
@@ -15,6 +43,11 @@ export interface PublicUser {
   favorites: string[];
   recentSearches: string[];
   blockedProviderIds: string[];
+  savedAddresses?: SavedAddress[];
+  preferences?: CustomerPreferences;
+  passwordUpdatedAt?: string;
+  lastPasswordMethod?: PasswordSecurityEvent['method'];
+  passwordHistory?: PasswordSecurityEvent[];
   createdAt: string;
 }
 

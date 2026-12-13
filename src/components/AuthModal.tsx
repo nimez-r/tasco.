@@ -3,6 +3,7 @@ import { Lock, ShieldCheck, X } from 'lucide-react';
 import type { CategoryItem, ProviderProfile, PublicUser } from '../../shared/types.ts';
 import { SRI_LANKA_DISTRICTS } from '../../shared/sriLankaLocations.ts';
 import { apiRequest, setAuthToken } from '../lib/api.ts';
+import { ForgotPasswordFlow } from './ForgotPasswordFlow.tsx';
 import { TascoLogo } from './TascoLogo.tsx';
 
 interface AuthModalProps {
@@ -20,7 +21,7 @@ export function AuthModal({
   onClose,
   onSuccess,
 }: AuthModalProps) {
-  const [tab, setTab] = useState<'login' | 'register_customer' | 'register_provider' | 'admin'>(initialTab);
+  const [tab, setTab] = useState<'login' | 'register_customer' | 'register_provider' | 'admin' | 'forgot_password'>(initialTab);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -215,7 +216,7 @@ export function AuthModal({
                 setError(null);
               }}
               className={`py-2 px-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                tab === 'login'
+                tab === 'login' || tab === 'forgot_password'
                   ? 'bg-white dark:bg-[#111114] text-[#0A0A0A] dark:text-[#F5F5F7] shadow-xs'
                   : 'text-neutral-600 dark:text-zinc-400 hover:text-[#0A0A0A] dark:hover:text-white'
               }`}
@@ -282,7 +283,19 @@ export function AuthModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-neutral-700 dark:text-zinc-300 mb-1">Password</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-neutral-700 dark:text-zinc-300">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setTab('forgot_password');
+                    }}
+                    className="text-xs font-semibold text-[#3F6212] dark:text-[#A3E600] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <input
                   type="password"
                   autoComplete="current-password"
@@ -301,6 +314,21 @@ export function AuthModal({
                 {loading ? 'Signing in...' : 'Sign In'}
               </button>
             </form>
+          )}
+
+          {tab === 'forgot_password' && (
+            <ForgotPasswordFlow
+              initialPhone={phone}
+              inputClassName="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] border border-neutral-200 dark:border-white/[0.1] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:outline-none focus:border-[#0A0A0A] dark:focus:border-[#A3E600]"
+              onBackToSignIn={() => {
+                setError(null);
+                setTab('login');
+              }}
+              onSuccess={(user, providerProfile) => {
+                onSuccess(user, providerProfile);
+                onClose();
+              }}
+            />
           )}
 
           {(tab === 'register_customer' || tab === 'register_provider') && (

@@ -20,18 +20,27 @@ export function RequestServiceModal({
   onRequireAuth,
   onSubmitted,
 }: RequestServiceModalProps) {
+  const defaultSavedAddress =
+    currentUser?.savedAddresses?.find((a) => a.isDefault) || currentUser?.savedAddresses?.[0];
+
   const [subcategory, setSubcategory] = useState(provider?.subcategories[0] || 'General Service');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [district, setDistrict] = useState(currentUser?.district || provider?.district || 'Colombo');
-  const [city, setCity] = useState(currentUser?.city || provider?.city || 'Colombo 05 (Havelock Town)');
-  const [addressNote, setAddressNote] = useState('');
+  const [district, setDistrict] = useState(
+    defaultSavedAddress?.district || currentUser?.district || provider?.district || 'Colombo'
+  );
+  const [city, setCity] = useState(
+    defaultSavedAddress?.city || currentUser?.city || provider?.city || 'Colombo 05 (Havelock Town)'
+  );
+  const [addressNote, setAddressNote] = useState(defaultSavedAddress?.addressNote || '');
   const [preferredDate, setPreferredDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     return d.toISOString().split('T')[0];
   });
-  const [preferredTime, setPreferredTime] = useState('Morning (8:00 AM – 12:00 PM)');
+  const [preferredTime, setPreferredTime] = useState<string>(
+    currentUser?.preferences?.defaultTimeWindow || 'Morning (8:00 AM – 12:00 PM)'
+  );
   const [additionalRequirements, setAdditionalRequirements] = useState('');
   const [referencePhotos, setReferencePhotos] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -185,6 +194,40 @@ export function RequestServiceModal({
               className="w-full px-3.5 py-2 text-sm bg-white dark:bg-[#18181D] text-[#0A0A0A] dark:text-[#F5F5F7] border border-neutral-200 dark:border-white/[0.1] placeholder:text-neutral-400 dark:placeholder:text-neutral-500 rounded-lg focus:outline-none focus:border-[#0A0A0A] dark:focus:border-[#A3E600]"
             />
           </div>
+
+          {currentUser?.savedAddresses && currentUser.savedAddresses.length > 0 && (
+            <div>
+              <span className="block text-xs font-medium text-neutral-700 dark:text-zinc-300 mb-1.5">
+                Quick-fill saved address
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {currentUser.savedAddresses.map((addr) => {
+                  const active =
+                    district === addr.district &&
+                    city === addr.city &&
+                    addressNote === addr.addressNote;
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      onClick={() => {
+                        setDistrict(addr.district);
+                        setCity(addr.city);
+                        setAddressNote(addr.addressNote);
+                      }}
+                      className={`px-2.5 py-1 text-xs rounded-lg border transition-colors ${
+                        active
+                          ? 'bg-[#0A0A0A] dark:bg-[#A3E600] text-[#A3E600] dark:text-[#050507] border-[#0A0A0A] dark:border-[#A3E600] font-semibold'
+                          : 'bg-neutral-50 dark:bg-[#18181D] text-neutral-700 dark:text-zinc-300 border-neutral-200 dark:border-white/[0.08]'
+                      }`}
+                    >
+                      {addr.label} · {addr.city}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>

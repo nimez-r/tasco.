@@ -959,6 +959,8 @@ export default function App() {
             onViewProfile={handleViewProfile}
             onRequestService={(p) => setRequestTargetProvider(p)}
             onToggleFavorite={handleToggleFavorite}
+            onUnblockProvider={handleToggleBlock}
+            onOpenSupport={() => navigateTo('support')}
             onBecomeProvider={() => setView('provider_dashboard')}
           />
         )}

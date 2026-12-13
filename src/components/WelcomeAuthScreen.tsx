@@ -3,6 +3,7 @@ import { ArrowRight, Lock, Moon, ShieldCheck, Sun, X } from 'lucide-react';
 import type { CategoryItem, ProviderProfile, PublicUser } from '../../shared/types.ts';
 import { SRI_LANKA_DISTRICTS } from '../../shared/sriLankaLocations.ts';
 import { apiRequest, setAuthToken } from '../lib/api.ts';
+import { ForgotPasswordFlow } from './ForgotPasswordFlow.tsx';
 import { TascoLogo } from './TascoLogo.tsx';
 
 interface WelcomeAuthScreenProps {
@@ -18,7 +19,7 @@ export function WelcomeAuthScreen({
   onToggleTheme,
   onSuccess,
 }: WelcomeAuthScreenProps) {
-  const [mode, setMode] = useState<'login' | 'register_customer' | 'register_provider'>('login');
+  const [mode, setMode] = useState<'login' | 'register_customer' | 'register_provider' | 'forgot_password'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -261,7 +262,7 @@ export function WelcomeAuthScreen({
                   setError(null);
                 }}
                 className={`min-h-[34px] px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                  mode === item.id
+                  mode === item.id || (mode === 'forgot_password' && item.id === 'login')
                     ? 'bg-white dark:bg-[#A3E600] text-[#0A0A0A] shadow-xs dark:shadow-none'
                     : 'text-neutral-600 dark:text-zinc-400 hover:text-[#0A0A0A] dark:hover:text-white'
                 }`}
@@ -303,9 +304,21 @@ export function WelcomeAuthScreen({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-neutral-500 dark:text-zinc-400 mb-1">
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-medium text-neutral-500 dark:text-zinc-400">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setMode('forgot_password');
+                      }}
+                      className="text-[11px] font-semibold text-[#3F6212] dark:text-[#A3E600] hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
                   <input
                     type="password"
                     autoComplete="current-password"
@@ -327,6 +340,18 @@ export function WelcomeAuthScreen({
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
             </form>
+          )}
+
+          {mode === 'forgot_password' && (
+            <ForgotPasswordFlow
+              initialPhone={phone}
+              inputClassName={inputClass}
+              onBackToSignIn={() => {
+                setError(null);
+                setMode('login');
+              }}
+              onSuccess={onSuccess}
+            />
           )}
 
           {(mode === 'register_customer' || mode === 'register_provider') && (

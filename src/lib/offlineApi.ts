@@ -4,12 +4,15 @@ import { calculateDistanceKm, SRI_LANKA_DISTRICTS } from '../../shared/sriLankaL
 import type {
   BookingMessage,
   CategoryItem,
+  CustomerPreferences,
   HomepageConfig,
   NotificationItem,
+  PasswordSecurityEvent,
   PlatformAnnouncement,
   ProviderProfile,
   PublicUser,
   ReviewItem,
+  SavedAddress,
   ServiceRequest,
   SupportReport,
   UserRole,
@@ -66,6 +69,122 @@ function isValidImageString(val: unknown): val is string {
 function sanitizeImageArray(val: unknown, maxItems = 4): string[] {
   if (!Array.isArray(val)) return [];
   return val.filter((item): item is string => isValidImageString(item)).slice(0, maxItems);
+}
+
+function defaultCustomerPreferences(): CustomerPreferences {
+  return {
+    preferredContact: 'in_app_chat',
+    defaultTimeWindow: 'Morning (8:00 AM – 12:00 PM)',
+    notifyQuotes: true,
+    notifyMessages: true,
+    notifyPromotions: true,
+  };
+}
+
+function sanitizeSavedAddresses(val: unknown): SavedAddress[] {
+  if (!Array.isArray(val)) return [];
+  const cleaned = val
+    .slice(0, 6)
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      id: cleanString(item.id, 60) || createId('addr'),
+      label: cleanString(item.label, 40) || 'Address',
+      district: cleanString(item.district, 60) || 'Colombo',
+      city: cleanString(item.city, 80) || 'Colombo 05 (Havelock Town)',
+      addressNote: cleanString(item.addressNote, 240),
+      isDefault: Boolean(item.isDefault),
+    }));
+  if (cleaned.length > 0 && !cleaned.some((a) => a.isDefault)) {
+    cleaned[0].isDefault = true;
+  }
+  return cleaned;
+}
+
+function sanitizeCustomerPreferences(
+  val: unknown,
+  existing?: CustomerPreferences
+): CustomerPreferences {
+  const base = existing || defaultCustomerPreferences();
+  if (!val || typeof val !== 'object') return base;
+  const obj = val as Record<string, unknown>;
+  const validContacts = ['in_app_chat', 'phone_call', 'whatsapp'] as const;
+  const validWindows = [
+    'Morning (8:00 AM – 12:00 PM)',
+    'Afternoon (12:00 PM – 4:00 PM)',
+    'Evening (4:00 PM – 7:00 PM)',
+    'Flexible / Any time',
+  ] as const;
+
+  return {
+    preferredContact: validContacts.includes(obj.preferredContact as any)
+      ? (obj.preferredContact as CustomerPreferences['preferredContact'])
+      : base.preferredContact,
+    defaultTimeWindow: validWindows.includes(obj.defaultTimeWindow as any)
+      ? (obj.defaultTimeWindow as CustomerPreferences['defaultTimeWindow'])
+      : base.defaultTimeWindow,
+    notifyQuotes: typeof obj.notifyQuotes === 'boolean' ? obj.notifyQuotes : base.notifyQuotes,
+    notifyMessages: typeof obj.notifyMessages === 'boolean' ? obj.notifyMessages : base.notifyMessages,
+    notifyPromotions:
+      typeof obj.notifyPromotions === 'boolean' ? obj.notifyPromotions : base.notifyPromotions,
+  };
+}
+
+interface OfflineOtpEntry {
+  code: string;
+  expiresAt: number;
+  attempts: number;
+}
+const offlineOtpMap = new Map<string, OfflineOtpEntry>();
+
+function maskOfflinePhone(rawOrNormalized: string): string {
+  const norm = normalizePhoneNumber(rawOrNormalized);
+  if (norm.length <= 5) return norm;
+  return `+${norm.slice(0, 4)} •••• ${norm.slice(-3)}`;
+}
+
+function issueOfflineOtp(rawPhone: string, purpose: 'password_reset' | 'phone_verify') {
+  const norm = normalizePhoneNumber(rawPhone);
+  const bytes = new Uint32Array(1);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    bytes[0] = Math.floor(Math.random() * 900000);
+  }
+  const code = String(100000 + (bytes[0] % 900000));
+  offlineOtpMap.set(`${purpose}:${norm}`, {
+    code,
+    expiresAt: Date.now() + 1000 * 60 * 10,
+    attempts: 0,
+  });
+  return {
+    ok: true,
+    deliveryMode: 'preview' as const,
+    previewOtp: code,
+    expiresInSeconds: 600,
+    maskedPhone: maskOfflinePhone(norm),
+  };
+}
+
+function verifyOfflineOtp(rawPhone: string, code: string, purpose: 'password_reset' | 'phone_verify') {
+  const norm = normalizePhoneNumber(rawPhone);
+  const key = `${purpose}:${norm}`;
+  const entry = offlineOtpMap.get(key);
+  const cleaned = code.replace(/\D/g, '');
+  if (!entry) throw new Error('No active OTP found. Please request a new code.');
+  if (Date.now() > entry.expiresAt) {
+    offlineOtpMap.delete(key);
+    throw new Error('This OTP has expired. Please request a new code.');
+  }
+  if (cleaned !== entry.code) {
+    entry.attempts += 1;
+    if (entry.attempts >= 5) {
+      offlineOtpMap.delete(key);
+      throw new Error('Too many incorrect OTP attempts. Please request a new code.');
+    }
+    throw new Error('Incorrect OTP code. Please check and try again.');
+  }
+  offlineOtpMap.delete(key);
+  return true;
 }
 
 function createDigest(secret: string): string {
@@ -131,6 +250,26 @@ function saveOfflineDb(db: OfflineDatabase): void {
       // ignore storage quota errors
     }
   }
+}
+
+function appendPasswordSecurityEvent(
+  user: OfflineStoredUser,
+  method: PasswordSecurityEvent['method'],
+  actorLabel: string
+): void {
+  const now = new Date().toISOString();
+  const existing = Array.isArray(user.passwordHistory) ? user.passwordHistory : [];
+  user.passwordUpdatedAt = now;
+  user.lastPasswordMethod = method;
+  user.passwordHistory = [
+    {
+      id: createId('pw'),
+      method,
+      timestamp: now,
+      actorLabel,
+    },
+    ...existing,
+  ].slice(0, 15);
 }
 
 function toPublicUser(user: OfflineStoredUser): PublicUser {
@@ -477,7 +616,28 @@ export async function handleOfflineApiRequest<T>(
       favorites: [],
       recentSearches: [],
       blockedProviderIds: [],
+      savedAddresses: [
+        {
+          id: createId('addr'),
+          label: 'Home',
+          district,
+          city,
+          addressNote: '',
+          isDefault: true,
+        },
+      ],
+      preferences: defaultCustomerPreferences(),
       passwordDigest: createDigest(password),
+      passwordUpdatedAt: now,
+      lastPasswordMethod: 'registration',
+      passwordHistory: [
+        {
+          id: createId('pw'),
+          method: 'registration',
+          timestamp: now,
+          actorLabel: 'Account registered',
+        },
+      ],
       createdAt: now,
     };
 
@@ -572,6 +732,59 @@ export async function handleOfflineApiRequest<T>(
     } as T;
   }
 
+  if (method === 'POST' && pathname === '/api/auth/forgot-password/request-otp') {
+    const rawPhone = cleanString(body.phone, 30);
+    if (!isValidMobileNumber(rawPhone)) {
+      throw new Error('Please enter a valid mobile number (e.g., 077 123 4567)');
+    }
+    const normalizedPhone = normalizePhoneNumber(rawPhone);
+    const user = db.users.find((u) => normalizePhoneNumber(u.phone) === normalizedPhone);
+    if (!user) {
+      throw new Error('No account found with this mobile number on this device');
+    }
+    if (user.suspended) {
+      throw new Error('This account has been suspended. Please contact support.');
+    }
+    return issueOfflineOtp(rawPhone, 'password_reset') as T;
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/forgot-password/reset') {
+    const rawPhone = cleanString(body.phone, 30);
+    const otp = cleanString(body.otp, 12);
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    if (!isValidMobileNumber(rawPhone)) {
+      throw new Error('Please enter a valid mobile number');
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      throw new Error('New password must be between 6 and 128 characters');
+    }
+    const normalizedPhone = normalizePhoneNumber(rawPhone);
+    const user = db.users.find((u) => normalizePhoneNumber(u.phone) === normalizedPhone);
+    if (!user) {
+      throw new Error('No account found with this mobile number');
+    }
+    verifyOfflineOtp(rawPhone, otp, 'password_reset');
+    user.passwordDigest = createDigest(newPassword);
+    user.phoneVerified = true;
+    appendPasswordSecurityEvent(user, 'otp_reset', 'Mobile OTP password reset');
+    addNotification(
+      db,
+      user.id,
+      'Password updated',
+      'Your tasco account password was reset using OTP verification.',
+      'system'
+    );
+    saveOfflineDb(db);
+    const providerProfile = db.providers.find((p) => p.userId === user.id) || null;
+    const outToken = issueOfflineToken(user.id, user.role, user.email || normalizedPhone);
+    return {
+      ok: true,
+      token: outToken,
+      user: toPublicUser(user),
+      providerProfile,
+    } as T;
+  }
+
   if (method === 'GET' && pathname === '/api/auth/me') {
     const session = requireUserAuth();
     if (session.role === 'admin') {
@@ -616,21 +829,87 @@ export async function handleOfflineApiRequest<T>(
     const user = db.users.find((u) => u.id === session.userId);
     if (!user) throw new Error('Account not found');
     const name = cleanString(body.name, 80);
-    const phone = cleanString(body.phone, 30);
+    const rawPhone = cleanString(body.phone, 30);
+    const rawEmail = cleanString(body.email, 120).toLowerCase();
     const district = cleanString(body.district, 60);
     const city = cleanString(body.city, 80);
     if (name && name.length >= 2) user.name = name;
-    if (phone) user.phone = phone;
+    if (rawPhone) {
+      if (!isValidMobileNumber(rawPhone)) throw new Error('Please enter a valid mobile number');
+      const nextNorm = normalizePhoneNumber(rawPhone);
+      if (db.users.some((u) => u.id !== user.id && normalizePhoneNumber(u.phone) === nextNorm)) {
+        throw new Error('This mobile number is already linked to another account');
+      }
+      if (normalizePhoneNumber(user.phone) !== nextNorm) user.phoneVerified = false;
+      user.phone = formatMobileNumber(rawPhone);
+    }
+    if (typeof body.email === 'string') {
+      if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        throw new Error('Please enter a valid email address');
+      }
+      user.email = rawEmail;
+      user.emailVerified = Boolean(rawEmail);
+    }
     if (district) user.district = district;
     if (city) user.city = city;
-    if (body.verifyPhone === true && user.phone.length >= 9) {
-      user.phoneVerified = true;
-    }
     if (isValidImageString(body.avatarUrl)) {
       user.avatarUrl = body.avatarUrl;
     }
+    if (Array.isArray(body.savedAddresses)) {
+      user.savedAddresses = sanitizeSavedAddresses(body.savedAddresses);
+    }
+    if (body.preferences && typeof body.preferences === 'object') {
+      user.preferences = sanitizeCustomerPreferences(body.preferences, user.preferences);
+    }
     saveOfflineDb(db);
     return { user: toPublicUser(user) } as T;
+  }
+
+  if (method === 'POST' && pathname === '/api/account/phone-otp/request') {
+    const session = requireUserAuth();
+    const user = db.users.find((u) => u.id === session.userId);
+    if (!user) throw new Error('Account not found');
+    const targetPhone = cleanString(body.phone, 30) || user.phone;
+    if (!isValidMobileNumber(targetPhone)) throw new Error('Please enter a valid mobile number');
+    return issueOfflineOtp(targetPhone, 'phone_verify') as T;
+  }
+
+  if (method === 'POST' && pathname === '/api/account/phone-otp/verify') {
+    const session = requireUserAuth();
+    const user = db.users.find((u) => u.id === session.userId);
+    if (!user) throw new Error('Account not found');
+    const targetPhone = cleanString(body.phone, 30) || user.phone;
+    const otp = cleanString(body.otp, 12);
+    verifyOfflineOtp(targetPhone, otp, 'phone_verify');
+    user.phone = formatMobileNumber(targetPhone);
+    user.phoneVerified = true;
+    saveOfflineDb(db);
+    return { user: toPublicUser(user) } as T;
+  }
+
+  if (method === 'POST' && pathname === '/api/account/change-password') {
+    const session = requireUserAuth();
+    const user = db.users.find((u) => u.id === session.userId);
+    if (!user) throw new Error('Account not found');
+    const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    if (user.passwordDigest !== createDigest(currentPassword)) {
+      throw new Error('Current password is incorrect');
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      throw new Error('New password must be between 6 and 128 characters');
+    }
+    user.passwordDigest = createDigest(newPassword);
+    appendPasswordSecurityEvent(user, 'self_change', 'Updated in Account Settings');
+    addNotification(
+      db,
+      user.id,
+      'Password changed',
+      'Your tasco account password was updated from Account Settings.',
+      'system'
+    );
+    saveOfflineDb(db);
+    return { ok: true } as T;
   }
 
   if (method === 'POST' && pathname.startsWith('/api/account/favorites/')) {
@@ -674,6 +953,15 @@ export async function handleOfflineApiRequest<T>(
       saveOfflineDb(db);
     }
     return { recentSearches: user.recentSearches } as T;
+  }
+
+  if (method === 'DELETE' && pathname === '/api/account/search-history') {
+    const session = requireUserAuth();
+    const user = db.users.find((u) => u.id === session.userId);
+    if (!user) throw new Error('Account not found');
+    user.recentSearches = [];
+    saveOfflineDb(db);
+    return { recentSearches: [] } as T;
   }
 
   if (method === 'POST' && pathname === '/api/provider/profile') {
@@ -1306,6 +1594,137 @@ export async function handleOfflineApiRequest<T>(
     if (typeof body.suspended === 'boolean') provider.suspended = body.suspended;
     saveOfflineDb(db);
     return { provider } as T;
+  }
+
+  if (method === 'GET' && pathname.startsWith('/api/admin/users/') && pathname.endsWith('/details')) {
+    requireAdminAuth();
+    const id = decodeURIComponent(
+      pathname.slice('/api/admin/users/'.length, -'/details'.length)
+    );
+    const user = db.users.find((u) => u.id === id);
+    if (!user) throw new Error('User not found');
+
+    const providerProfile = db.providers.find((p) => p.userId === user.id) || null;
+    const transactions = db.requests
+      .filter(
+        (r) =>
+          r.customerId === user.id ||
+          (providerProfile ? r.providerId === providerProfile.id : false)
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    const totalQuotedLkr = transactions.reduce(
+      (sum, r) => sum + (r.quotation?.amountLkr || 0),
+      0
+    );
+    const completedValueLkr = transactions
+      .filter((r) => r.status === 'completed')
+      .reduce((sum, r) => sum + (r.quotation?.amountLkr || 0), 0);
+
+    const messageCount = db.messages.filter(
+      (m) =>
+        m.senderId === user.id ||
+        m.recipientId === user.id ||
+        m.customerId === user.id ||
+        (providerProfile ? m.providerId === providerProfile.id : false)
+    ).length;
+
+    const reviews = db.reviews
+      .filter(
+        (rev) =>
+          rev.customerId === user.id ||
+          (providerProfile ? rev.providerId === providerProfile.id : false)
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const reports = db.reports
+      .filter(
+        (rep) =>
+          rep.reporterId === user.id ||
+          rep.targetId === user.id ||
+          (providerProfile ? rep.targetId === providerProfile.id : false)
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    return {
+      user: toPublicUser(user),
+      providerProfile,
+      securityDetails: {
+        algorithm: 'Local salted digest (one-way)',
+        passwordUpdatedAt: user.passwordUpdatedAt || user.createdAt,
+        lastPasswordMethod: user.lastPasswordMethod || 'registration',
+        passwordHistory: user.passwordHistory || [
+          {
+            id: 'pw-initial',
+            method: 'registration',
+            timestamp: user.createdAt,
+            actorLabel: 'Account registered',
+          },
+        ],
+        phoneVerified: user.phoneVerified,
+        emailVerified: user.emailVerified,
+        suspended: user.suspended,
+      },
+      transactionSummary: {
+        totalRequests: transactions.length,
+        activeRequests: transactions.filter((r) =>
+          ['pending', 'quoted', 'alternative_proposed', 'accepted'].includes(r.status)
+        ).length,
+        confirmedBookings: transactions.filter((r) => r.status === 'confirmed').length,
+        completedBookings: transactions.filter((r) => r.status === 'completed').length,
+        cancelledBookings: transactions.filter((r) =>
+          ['cancelled', 'rejected'].includes(r.status)
+        ).length,
+        totalQuotedLkr,
+        completedValueLkr,
+        messageCount,
+        reviewCount: reviews.length,
+      },
+      transactions,
+      reviews,
+      reports,
+    } as T;
+  }
+
+  if (method === 'POST' && pathname.startsWith('/api/admin/users/') && pathname.endsWith('/reset-password')) {
+    requireAdminAuth();
+    const id = decodeURIComponent(
+      pathname.slice('/api/admin/users/'.length, -'/reset-password'.length)
+    );
+    const user = db.users.find((u) => u.id === id);
+    if (!user) throw new Error('User not found');
+
+    const requestedPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    const generateTemp = body.generate === true;
+    let assignedPassword = requestedPassword;
+    if (generateTemp) {
+      const bytes = new Uint32Array(1);
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        crypto.getRandomValues(bytes);
+      } else {
+        bytes[0] = Math.floor(Math.random() * 900000);
+      }
+      assignedPassword = `tasco-${100000 + (bytes[0] % 900000)}`;
+    }
+    if (assignedPassword.length < 6 || assignedPassword.length > 128) {
+      throw new Error('Password must be between 6 and 128 characters');
+    }
+
+    user.passwordDigest = createDigest(assignedPassword);
+    appendPasswordSecurityEvent(user, 'admin_reset', 'Reset by Administrator');
+    addNotification(
+      db,
+      user.id,
+      'Password reset by administrator',
+      'An administrator issued a new password for your tasco account. You can sign in and change it anytime in Account Settings.',
+      'system'
+    );
+    saveOfflineDb(db);
+    return {
+      ok: true,
+      assignedPassword,
+      user: toPublicUser(user),
+    } as T;
   }
 
   if (method === 'PATCH' && pathname.startsWith('/api/admin/users/')) {
