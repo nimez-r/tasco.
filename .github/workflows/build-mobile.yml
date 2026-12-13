@@ -27,6 +27,8 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies and build web app
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
           npm install --legacy-peer-deps
           npm run build
@@ -117,6 +119,8 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies and build web app
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
           npm install --legacy-peer-deps
           npm run build
