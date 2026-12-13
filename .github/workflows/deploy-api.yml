@@ -16,4 +16,4 @@ jobs:
       - name: Deploy
         run: |
           cp -r server.ts server shared supabase/functions/api/
-          supabase functions deploy api --no-verify-jwt --use-api --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+          supabase functions deploy api --no-verify-jwt --use-api --yes --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
