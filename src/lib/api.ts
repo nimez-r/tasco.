@@ -6,6 +6,12 @@ import {
 
 let memoryToken: string | null = null;
 
+// Server address, set at build time (empty = same origin / offline app)
+const API_BASE = (
+  // @ts-ignore - replaced by Vite at build time
+  import.meta.env.VITE_API_URL || ''
+).replace(/\/$/, '');
+
 export function setAuthToken(token: string | null): void {
   memoryToken = token;
 }
@@ -37,9 +43,19 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  if (shouldUseOfflineFallbackImmediately()) {
+  // With a server, only reading works offline. Changes need internet,
+  // otherwise they would be saved on this phone only and never reach the server.
+  const offline = () => {
+    if (API_BASE && (options.method || 'GET').toUpperCase() !== 'GET') {
+      throw new Error('Cannot reach the server. Check your internet and try again.');
+    }
     return handleOfflineApiRequest<T>(path, options, memoryToken);
-  }
+  };
+
+  const useOfflineNow = API_BASE
+    ? typeof navigator !== 'undefined' && navigator.onLine === false
+    : shouldUseOfflineFallbackImmediately();
+  if (useOfflineNow) return offline();
 
   const headers = new Headers(options.headers || {});
   if (!headers.has('Content-Type') && options.body && !(options.body instanceof FormData)) {
@@ -51,18 +67,18 @@ export async function apiRequest<T>(
 
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers,
     });
   } catch {
-    return handleOfflineApiRequest<T>(path, options, memoryToken);
+    return offline();
   }
 
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json') || res.status >= 502) {
     // Bundled static WebView / SW fallback returns HTML (or 404/502) when no API server exists
-    return handleOfflineApiRequest<T>(path, options, memoryToken);
+    return offline();
   }
 
   const data = await res.json();
@@ -92,7 +108,7 @@ export async function downloadAdminBuildKit(): Promise<void> {
   if (memoryToken) {
     headers.set('Authorization', `Bearer ${memoryToken}`);
   }
-  const res = await fetch('/api/download/tasco-android-kit.zip', { headers });
+  const res = await fetch(`${API_BASE}/api/download/tasco-android-kit.zip`, { headers });
   if (!res.ok) {
     let message = `Download failed (${res.status})`;
     try {

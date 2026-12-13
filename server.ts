@@ -4,7 +4,6 @@ import http from 'node:http';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import {
   hashPassword,
   optionalAuth,
@@ -15,16 +14,20 @@ import {
   verifyPassword,
   type AuthedRequest,
 } from './server/auth.ts';
-import { loadDb, recalculateProviderRating, saveDb, toPublicUser } from './server/store.ts';
+import { issueMobileOtp, verifyMobileOtp } from './server/otp.ts';
+import { dbSession, isEdge, isProduction, loadDb, recalculateProviderRating, saveDb, toPublicUser } from './server/store.ts';
 import { formatMobileNumber, isValidMobileNumber, normalizePhoneNumber } from './shared/phone.ts';
 import { calculateDistanceKm, SRI_LANKA_DISTRICTS } from './shared/sriLankaLocations.ts';
 import type {
   BookingMessage,
   CategoryItem,
+  CustomerPreferences,
   NotificationItem,
+  PasswordSecurityEvent,
   PlatformAnnouncement,
   ProviderProfile,
   ReviewItem,
+  SavedAddress,
   ServiceRequest,
   SupportReport,
   UserRole,
@@ -32,7 +35,9 @@ import type {
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+// Origins used by the installed Android / iOS app
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost'];
 
 function cleanString(val: unknown, maxLen: number): string {
   if (typeof val !== 'string') return '';
@@ -49,6 +54,94 @@ function isValidImageString(val: unknown): val is string {
 function sanitizeImageArray(val: unknown, maxItems = 4): string[] {
   if (!Array.isArray(val)) return [];
   return val.filter((item): item is string => isValidImageString(item)).slice(0, maxItems);
+}
+
+function defaultCustomerPreferences(): CustomerPreferences {
+  return {
+    preferredContact: 'in_app_chat',
+    defaultTimeWindow: 'Morning (8:00 AM – 12:00 PM)',
+    notifyQuotes: true,
+    notifyMessages: true,
+    notifyPromotions: true,
+  };
+}
+
+function sanitizeSavedAddresses(val: unknown): SavedAddress[] {
+  if (!Array.isArray(val)) return [];
+  const cleaned = val
+    .slice(0, 6)
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const label = cleanString(item.label, 40) || 'Address';
+      const district = cleanString(item.district, 60) || 'Colombo';
+      const city = cleanString(item.city, 80) || 'Colombo 05 (Havelock Town)';
+      const addressNote = cleanString(item.addressNote, 240);
+      return {
+        id: cleanString(item.id, 60) || `addr-${crypto.randomUUID().slice(0, 8)}`,
+        label,
+        district,
+        city,
+        addressNote,
+        isDefault: Boolean(item.isDefault),
+      };
+    });
+  if (cleaned.length > 0 && !cleaned.some((a) => a.isDefault)) {
+    cleaned[0].isDefault = true;
+  }
+  return cleaned;
+}
+
+function sanitizeCustomerPreferences(
+  val: unknown,
+  existing?: CustomerPreferences
+): CustomerPreferences {
+  const base = existing || defaultCustomerPreferences();
+  if (!val || typeof val !== 'object') return base;
+  const obj = val as Record<string, unknown>;
+  const validContacts = ['in_app_chat', 'phone_call', 'whatsapp'] as const;
+  const validWindows = [
+    'Morning (8:00 AM – 12:00 PM)',
+    'Afternoon (12:00 PM – 4:00 PM)',
+    'Evening (4:00 PM – 7:00 PM)',
+    'Flexible / Any time',
+  ] as const;
+
+  return {
+    preferredContact: validContacts.includes(obj.preferredContact as any)
+      ? (obj.preferredContact as CustomerPreferences['preferredContact'])
+      : base.preferredContact,
+    defaultTimeWindow: validWindows.includes(obj.defaultTimeWindow as any)
+      ? (obj.defaultTimeWindow as CustomerPreferences['defaultTimeWindow'])
+      : base.defaultTimeWindow,
+    notifyQuotes: typeof obj.notifyQuotes === 'boolean' ? obj.notifyQuotes : base.notifyQuotes,
+    notifyMessages: typeof obj.notifyMessages === 'boolean' ? obj.notifyMessages : base.notifyMessages,
+    notifyPromotions:
+      typeof obj.notifyPromotions === 'boolean' ? obj.notifyPromotions : base.notifyPromotions,
+  };
+}
+
+function appendPasswordSecurityEvent(
+  user: {
+    passwordUpdatedAt?: string;
+    lastPasswordMethod?: PasswordSecurityEvent['method'];
+    passwordHistory?: PasswordSecurityEvent[];
+  },
+  method: PasswordSecurityEvent['method'],
+  actorLabel: string
+): void {
+  const now = new Date().toISOString();
+  user.passwordUpdatedAt = now;
+  user.lastPasswordMethod = method;
+  const list = Array.isArray(user.passwordHistory) ? user.passwordHistory : [];
+  user.passwordHistory = [
+    {
+      id: `pw-${crypto.randomUUID().slice(0, 8)}`,
+      method,
+      timestamp: now,
+      actorLabel,
+    },
+    ...list,
+  ].slice(0, 10);
 }
 
 function addNotification(
@@ -76,11 +169,26 @@ function addNotification(
 
 async function startServer() {
   const app = express();
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && APP_ORIGINS.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader('Vary', 'Origin');
+      if (req.method === 'OPTIONS') {
+        res.sendStatus(204);
+        return;
+      }
+    }
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'tasco' });
   });
+  app.use('/api', dbSession);
 
   // Public bootstrap data for customer homepage & discovery
   app.get('/api/bootstrap', (req: AuthedRequest, res) => {
@@ -306,6 +414,27 @@ async function startServer() {
       favorites: [],
       recentSearches: [],
       blockedProviderIds: [],
+      savedAddresses: [
+        {
+          id: `addr-${crypto.randomUUID().slice(0, 8)}`,
+          label: 'Home',
+          district,
+          city,
+          addressNote: '',
+          isDefault: true,
+        },
+      ],
+      preferences: defaultCustomerPreferences(),
+      passwordUpdatedAt: now,
+      lastPasswordMethod: 'registration' as const,
+      passwordHistory: [
+        {
+          id: `pw-${crypto.randomUUID().slice(0, 8)}`,
+          method: 'registration' as const,
+          timestamp: now,
+          actorLabel: 'Account registered',
+        },
+      ],
       passwordHash: hashPassword(password),
       createdAt: now,
     };
@@ -401,6 +530,91 @@ async function startServer() {
     });
   });
 
+  // Forgot Password via Mobile OTP (Step 1: Send 6-digit OTP)
+  app.post('/api/auth/forgot-password/request-otp', async (req, res) => {
+    const db = loadDb();
+    const rawPhone = cleanString(req.body?.phone, 30);
+    if (!isValidMobileNumber(rawPhone)) {
+      res.status(400).json({ error: 'Please enter a valid mobile number (e.g., 077 123 4567)' });
+      return;
+    }
+    const normalizedPhone = normalizePhoneNumber(rawPhone);
+    const user = db.users.find((u) => normalizePhoneNumber(u.phone) === normalizedPhone);
+    if (!user) {
+      res.status(404).json({ error: 'No account found with this mobile number' });
+      return;
+    }
+    if (user.suspended) {
+      res.status(403).json({ error: 'This account has been suspended. Please contact support.' });
+      return;
+    }
+    try {
+      const result = await issueMobileOtp(rawPhone, 'password_reset');
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(429).json({
+        error: err instanceof Error ? err.message : 'Unable to send OTP right now',
+      });
+    }
+  });
+
+  // Forgot Password via Mobile OTP (Step 2: Verify OTP & set new password)
+  app.post('/api/auth/forgot-password/reset', (req, res) => {
+    const db = loadDb();
+    const rawPhone = cleanString(req.body?.phone, 30);
+    const otp = cleanString(req.body?.otp, 12);
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!isValidMobileNumber(rawPhone)) {
+      res.status(400).json({ error: 'Please enter a valid mobile number' });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ error: 'New password must be between 6 and 128 characters' });
+      return;
+    }
+
+    const normalizedPhone = normalizePhoneNumber(rawPhone);
+    const user = db.users.find((u) => normalizePhoneNumber(u.phone) === normalizedPhone);
+    if (!user) {
+      res.status(404).json({ error: 'No account found with this mobile number' });
+      return;
+    }
+    if (user.suspended) {
+      res.status(403).json({ error: 'This account has been suspended. Please contact support.' });
+      return;
+    }
+
+    try {
+      verifyMobileOtp(rawPhone, otp, 'password_reset');
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid or expired OTP code',
+      });
+      return;
+    }
+
+    user.passwordHash = hashPassword(newPassword);
+    user.phoneVerified = true;
+    appendPasswordSecurityEvent(user, 'otp_reset', 'Mobile OTP password reset');
+    addNotification(
+      user.id,
+      'Password updated',
+      'Your tasco account password was reset using mobile OTP verification.',
+      'system'
+    );
+    saveDb(db);
+
+    const providerProfile = db.providers.find((p) => p.userId === user.id) || null;
+    const token = issueSessionToken(user.id, user.role, user.email || normalizedPhone);
+    res.json({
+      ok: true,
+      token,
+      user: toPublicUser(user),
+      providerProfile,
+    });
+  });
+
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
     const db = loadDb();
     if (req.auth?.role === 'admin') {
@@ -450,21 +664,140 @@ async function startServer() {
       return;
     }
     const name = cleanString(req.body?.name, 80);
-    const phone = cleanString(req.body?.phone, 30);
+    const rawPhone = cleanString(req.body?.phone, 30);
+    const rawEmail = cleanString(req.body?.email, 120).toLowerCase();
     const district = cleanString(req.body?.district, 60);
     const city = cleanString(req.body?.city, 80);
+
     if (name && name.length >= 2) user.name = name;
-    if (phone) user.phone = phone;
+    if (rawPhone) {
+      if (!isValidMobileNumber(rawPhone)) {
+        res.status(400).json({ error: 'Please enter a valid mobile number' });
+        return;
+      }
+      const nextNorm = normalizePhoneNumber(rawPhone);
+      if (db.users.some((u) => u.id !== user.id && normalizePhoneNumber(u.phone) === nextNorm)) {
+        res.status(409).json({ error: 'This mobile number is already linked to another account' });
+        return;
+      }
+      if (normalizePhoneNumber(user.phone) !== nextNorm) {
+        user.phoneVerified = false;
+      }
+      user.phone = formatMobileNumber(rawPhone);
+    }
+    if (typeof req.body?.email === 'string') {
+      if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        res.status(400).json({ error: 'Please enter a valid email address' });
+        return;
+      }
+      if (rawEmail && db.users.some((u) => u.id !== user.id && u.email === rawEmail)) {
+        res.status(409).json({ error: 'This email is already linked to another account' });
+        return;
+      }
+      user.email = rawEmail;
+      user.emailVerified = Boolean(rawEmail);
+    }
     if (district) user.district = district;
     if (city) user.city = city;
-    if (req.body?.verifyPhone === true && user.phone.length >= 9) {
-      user.phoneVerified = true;
-    }
     if (isValidImageString(req.body?.avatarUrl)) {
       user.avatarUrl = req.body.avatarUrl;
     }
+    if (Array.isArray(req.body?.savedAddresses)) {
+      user.savedAddresses = sanitizeSavedAddresses(req.body.savedAddresses);
+    }
+    if (req.body?.preferences && typeof req.body.preferences === 'object') {
+      user.preferences = sanitizeCustomerPreferences(req.body.preferences, user.preferences);
+    }
     saveDb(db);
     res.json({ user: toPublicUser(user) });
+  });
+
+  app.post('/api/account/phone-otp/request', requireAuth, async (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.auth?.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    const targetPhone = cleanString(req.body?.phone, 30) || user.phone;
+    if (!isValidMobileNumber(targetPhone)) {
+      res.status(400).json({ error: 'Please enter a valid mobile number' });
+      return;
+    }
+    const nextNorm = normalizePhoneNumber(targetPhone);
+    if (db.users.some((u) => u.id !== user.id && normalizePhoneNumber(u.phone) === nextNorm)) {
+      res.status(409).json({ error: 'This mobile number is already used by another account' });
+      return;
+    }
+    try {
+      const result = await issueMobileOtp(targetPhone, 'phone_verify');
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(429).json({
+        error: err instanceof Error ? err.message : 'Unable to send OTP right now',
+      });
+    }
+  });
+
+  app.post('/api/account/phone-otp/verify', requireAuth, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.auth?.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    const targetPhone = cleanString(req.body?.phone, 30) || user.phone;
+    const otp = cleanString(req.body?.otp, 12);
+    if (!isValidMobileNumber(targetPhone)) {
+      res.status(400).json({ error: 'Please enter a valid mobile number' });
+      return;
+    }
+    const nextNorm = normalizePhoneNumber(targetPhone);
+    if (db.users.some((u) => u.id !== user.id && normalizePhoneNumber(u.phone) === nextNorm)) {
+      res.status(409).json({ error: 'This mobile number is already used by another account' });
+      return;
+    }
+    try {
+      verifyMobileOtp(targetPhone, otp, 'phone_verify');
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid or expired OTP code',
+      });
+      return;
+    }
+    user.phone = formatMobileNumber(targetPhone);
+    user.phoneVerified = true;
+    saveDb(db);
+    res.json({ user: toPublicUser(user) });
+  });
+
+  app.post('/api/account/change-password', requireAuth, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.auth?.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (!verifyPassword(currentPassword, user.passwordHash)) {
+      res.status(401).json({ error: 'Current password is incorrect' });
+      return;
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      res.status(400).json({ error: 'New password must be between 6 and 128 characters' });
+      return;
+    }
+    user.passwordHash = hashPassword(newPassword);
+    appendPasswordSecurityEvent(user, 'self_change', 'Updated in Account Settings');
+    addNotification(
+      user.id,
+      'Password changed',
+      'Your tasco account password was updated from Account Settings.',
+      'system'
+    );
+    saveDb(db);
+    res.json({ ok: true });
   });
 
   app.post('/api/account/favorites/:providerId', requireAuth, (req: AuthedRequest, res) => {
@@ -518,6 +851,18 @@ async function startServer() {
       saveDb(db);
     }
     res.json({ recentSearches: user.recentSearches });
+  });
+
+  app.delete('/api/account/search-history', requireAuth, (req: AuthedRequest, res) => {
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.auth?.userId);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    user.recentSearches = [];
+    saveDb(db);
+    res.json({ recentSearches: [] });
   });
 
   // Become / Update Provider Profile
@@ -1221,6 +1566,131 @@ async function startServer() {
     res.json({ user: toPublicUser(user) });
   });
 
+  app.get('/api/admin/users/:id/details', requireAuth, requireRole('admin'), (req, res) => {
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.params.id);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const providerProfile = db.providers.find((p) => p.userId === user.id) || null;
+    const transactions = db.requests
+      .filter(
+        (r) =>
+          r.customerId === user.id ||
+          (providerProfile ? r.providerId === providerProfile.id : false)
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    const totalQuotedLkr = transactions.reduce(
+      (sum, r) => sum + (r.quotation?.amountLkr || 0),
+      0
+    );
+    const completedValueLkr = transactions
+      .filter((r) => r.status === 'completed')
+      .reduce((sum, r) => sum + (r.quotation?.amountLkr || 0), 0);
+
+    const messageCount = db.messages.filter(
+      (m) =>
+        m.senderId === user.id ||
+        m.recipientId === user.id ||
+        m.customerId === user.id ||
+        (providerProfile ? m.providerId === providerProfile.id : false)
+    ).length;
+
+    const reviews = db.reviews
+      .filter(
+        (rev) =>
+          rev.customerId === user.id ||
+          (providerProfile ? rev.providerId === providerProfile.id : false)
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const reports = db.reports
+      .filter(
+        (rep) =>
+          rep.reporterId === user.id ||
+          rep.targetId === user.id ||
+          (providerProfile ? rep.targetId === providerProfile.id : false)
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    res.json({
+      user: toPublicUser(user),
+      providerProfile,
+      securityDetails: {
+        algorithm: 'scrypt (one-way salted hash)',
+        passwordUpdatedAt: user.passwordUpdatedAt || user.createdAt,
+        lastPasswordMethod: user.lastPasswordMethod || 'registration',
+        passwordHistory: user.passwordHistory || [
+          {
+            id: 'pw-initial',
+            method: 'registration',
+            timestamp: user.createdAt,
+            actorLabel: 'Account registered',
+          },
+        ],
+        phoneVerified: user.phoneVerified,
+        emailVerified: user.emailVerified,
+        suspended: user.suspended,
+      },
+      transactionSummary: {
+        totalRequests: transactions.length,
+        activeRequests: transactions.filter((r) =>
+          ['pending', 'quoted', 'alternative_proposed', 'accepted'].includes(r.status)
+        ).length,
+        confirmedBookings: transactions.filter((r) => r.status === 'confirmed').length,
+        completedBookings: transactions.filter((r) => r.status === 'completed').length,
+        cancelledBookings: transactions.filter((r) =>
+          ['cancelled', 'rejected'].includes(r.status)
+        ).length,
+        totalQuotedLkr,
+        completedValueLkr,
+        messageCount,
+        reviewCount: reviews.length,
+      },
+      transactions,
+      reviews,
+      reports,
+    });
+  });
+
+  app.post('/api/admin/users/:id/reset-password', requireAuth, requireRole('admin'), (req, res) => {
+    const db = loadDb();
+    const user = db.users.find((u) => u.id === req.params.id);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    const requestedPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const generateTemp = req.body?.generate === true;
+    const assignedPassword = generateTemp
+      ? `tasco-${crypto.randomInt(100000, 999999)}`
+      : requestedPassword;
+
+    if (assignedPassword.length < 6 || assignedPassword.length > 128) {
+      res.status(400).json({ error: 'Password must be between 6 and 128 characters' });
+      return;
+    }
+
+    user.passwordHash = hashPassword(assignedPassword);
+    appendPasswordSecurityEvent(user, 'admin_reset', 'Reset by Administrator');
+    addNotification(
+      user.id,
+      'Password reset by administrator',
+      'An administrator issued a new password for your tasco account. You can sign in and change it anytime in Account Settings.',
+      'system'
+    );
+    saveDb(db);
+
+    res.json({
+      ok: true,
+      assignedPassword,
+      user: toPublicUser(user),
+    });
+  });
+
   app.post('/api/admin/categories', requireAuth, requireRole('admin'), (req, res) => {
     const db = loadDb();
     const name = cleanString(req.body?.name, 80);
@@ -1359,7 +1829,7 @@ async function startServer() {
 
   // Vite dev middleware or static dist serving
   const distDir = path.resolve(process.cwd(), 'dist');
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distDir);
+  const isProd = isProduction && fs.existsSync(distDir);
 
   const httpServer = http.createServer(app);
 
@@ -1368,7 +1838,10 @@ async function startServer() {
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
-  } else {
+  } else if (!isEdge) {
+    // Local development only; the variable keeps Vite out of the server bundle
+    const viteName = 'vite';
+    const { createServer: createViteServer } = await import(viteName);
     process.env.DISABLE_HMR = 'true';
     const vite = await createViteServer({
       server: {
